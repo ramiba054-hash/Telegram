@@ -1,0 +1,974 @@
+```html
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>دفتر المحاسبة — تطبيق تيليغرام</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Cairo', sans-serif;
+      background-color: #0f172a;
+      color: #f8fafc;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .glass-card {
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .tab-active {
+      color: #38bdf8;
+    }
+    .tab-active svg {
+      stroke: #38bdf8;
+    }
+    button, .tap-target {
+      position: relative;
+      overflow: hidden;
+      transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease, border-color 160ms ease, opacity 160ms ease;
+    }
+    button:active, .tap-target:active {
+      transform: scale(0.95);
+    }
+    .ripple-wave {
+      position: absolute;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.28);
+      transform: scale(0);
+      animation: rippleAnim 480ms ease-out forwards;
+      pointer-events: none;
+    }
+    @keyframes rippleAnim {
+      to {
+        transform: scale(2.8);
+        opacity: 0;
+      }
+    }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes modalPop {
+      from { opacity: 0; transform: scale(0.93) translateY(10px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .tab-enter {
+      animation: fadeSlideUp 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .modal-pop {
+      animation: modalPop 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-24">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+    <div>
+      <h1 class="text-lg font-extrabold text-white leading-tight">دفتر المحاسبة</h1>
+
+    </div>
+    <button id="openSettingsBtn" type="button" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="الإعدادات">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+      </svg>
+    </button>
+  </header>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold shadow-xl"></div>
+
+  <!-- Main Content -->
+  <main class="max-w-xl mx-auto px-4 pt-4 space-y-4">
+
+    <!-- TAB 1: SALES -->
+    <section id="tab-sales" class="space-y-4">
+      <div class="glass-card rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold text-white">تسجيل بيعة جديدة</h2>
+          <span id="todaySalesBadge" class="text-xs text-emerald-400 font-semibold"></span>
+        </div>
+        <input id="salesSearch" type="text" placeholder="ابحث عن صنف للبيع..." class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-500" />
+        <div id="salesItemGrid" class="grid grid-cols-1 gap-2 max-h-72 overflow-y-auto"></div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-4 space-y-3">
+        <h3 class="text-sm font-bold text-slate-300">مبيعات اليوم</h3>
+        <div id="todaySalesList" class="space-y-2"></div>
+      </div>
+
+      <!-- Quick Summary & Actions to fill lower viewport usefully -->
+      <div class="grid grid-cols-2 gap-3">
+        <div class="glass-card rounded-2xl p-3.5">
+          <div class="text-xs text-slate-400">ربح اليوم</div>
+          <div id="quickTodayProfit" class="text-lg font-extrabold text-emerald-400 mt-1">0</div>
+        </div>
+        <div class="glass-card rounded-2xl p-3.5">
+          <div class="text-xs text-slate-400">الأصناف المسجلة</div>
+          <div id="quickInvCount" class="text-lg font-extrabold text-sky-400 mt-1">0</div>
+        </div>
+      </div>
+
+      <div id="quickRentBox" class="glass-card rounded-2xl p-4 space-y-2"></div>
+
+      <div class="glass-card rounded-2xl p-4 space-y-2.5">
+        <div class="text-xs font-bold text-slate-400">اختصارات سريعة</div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="quickAddInvBtn" type="button" class="py-2.5 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-xs font-bold transition">+ إضافة صنف جديد</button>
+          <button id="quickSettingsBtn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition">⚙️ الإيجار والعملة</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: INVENTORY -->
+    <section id="tab-inventory" class="hidden space-y-4">
+      <div class="flex items-center gap-2">
+        <input id="invSearch" type="text" placeholder="بحث في البضاعة..." class="flex-1 rounded-xl bg-slate-800 border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-500" />
+        <button id="openAddItemBtn" type="button" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm whitespace-nowrap transition">+ إضافة صنف</button>
+      </div>
+      <div id="inventoryList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- TAB 3: EXPENSES & WASTE -->
+    <section id="tab-expenses" class="hidden space-y-4">
+      <div class="grid grid-cols-3 gap-2">
+        <button id="btnExpCash" type="button" class="glass-card rounded-2xl p-3 text-center hover:border-sky-500/50 transition">
+          <div class="text-xl mb-1">🧾</div>
+          <div class="text-xs font-bold text-white">فاتورة / مصروف</div>
+        </button>
+        <button id="btnExpHome" type="button" class="glass-card rounded-2xl p-3 text-center hover:border-amber-500/50 transition">
+          <div class="text-xl mb-1">🏠</div>
+          <div class="text-xs font-bold text-white">سحب للبيت</div>
+        </button>
+        <button id="btnExpWaste" type="button" class="glass-card rounded-2xl p-3 text-center hover:border-rose-500/50 transition">
+          <div class="text-xl mb-1">🗑️</div>
+          <div class="text-xs font-bold text-white">هدر بضاعة</div>
+        </button>
+      </div>
+
+      <div class="glass-card rounded-2xl p-4 space-y-3">
+        <h3 class="text-sm font-bold text-slate-300">سجل المصاريف والمسحوبات (هذا الشهر)</h3>
+        <div id="expensesList" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: REPORT -->
+    <section id="tab-report" class="hidden space-y-4">
+      <div class="glass-card rounded-2xl p-4 flex items-center justify-between">
+        <label for="reportMonth" class="text-sm font-bold text-slate-300">الشهر:</label>
+        <input id="reportMonth" type="month" class="rounded-xl bg-slate-900 border border-slate-700 px-3 py-1.5 text-sm text-white focus:outline-none focus:border-sky-500" />
+      </div>
+
+      <!-- Rent Coverage Card -->
+      <div id="rentCard" class="glass-card rounded-2xl p-4 space-y-3"></div>
+
+      <!-- KPI Grid -->
+      <div class="grid grid-cols-2 gap-3">
+        <div class="glass-card rounded-2xl p-3.5">
+          <div class="text-xs text-slate-400">إجمالي المبيعات</div>
+          <div id="repSales" class="text-lg font-extrabold text-white mt-1">0</div>
+        </div>
+        <div class="glass-card rounded-2xl p-3.5">
+          <div class="text-xs text-slate-400">ربح البضاعة</div>
+          <div id="repGross" class="text-lg font-extrabold text-emerald-400 mt-1">0</div>
+        </div>
+        <div class="glass-card rounded-2xl p-3.5">
+          <div class="text-xs text-slate-400">المصاريف والهدر</div>
+          <div id="repExp" class="text-lg font-extrabold text-rose-400 mt-1">0</div>
+        </div>
+        <div class="glass-card rounded-2xl p-3.5">
+          <div class="text-xs text-slate-400">الربح التشغيلي</div>
+          <div id="repOp" class="text-lg font-extrabold text-sky-400 mt-1">0</div>
+        </div>
+      </div>
+
+      <!-- Net Profit Banner -->
+      <div class="rounded-2xl p-4 bg-gradient-to-l from-sky-600/25 to-emerald-600/20 border border-sky-500/30 flex items-center justify-between">
+        <div>
+          <div class="text-xs text-slate-300">صافي الربح النهائي (بعد الإيجار)</div>
+          <div id="repNet" class="text-2xl font-extrabold text-white mt-0.5">0</div>
+        </div>
+        <div class="text-3xl">💵</div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Bottom Navigation -->
+  <nav class="fixed bottom-0 left-0 right-0 z-30 bg-slate-900/95 backdrop-blur border-t border-slate-800 px-2 py-2">
+    <div class="max-w-xl mx-auto grid grid-cols-4 gap-1">
+      <button type="button" data-tab="sales" class="nav-btn tab-active flex flex-col items-center py-1 text-xs font-semibold">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        المبيعات
+      </button>
+      <button type="button" data-tab="inventory" class="nav-btn text-slate-400 flex flex-col items-center py-1 text-xs font-semibold">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+        البضاعة
+      </button>
+      <button type="button" data-tab="expenses" class="nav-btn text-slate-400 flex flex-col items-center py-1 text-xs font-semibold">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z"/></svg>
+        المصاريف
+      </button>
+      <button type="button" data-tab="report" class="nav-btn text-slate-400 flex flex-col items-center py-1 text-xs font-semibold">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+        التقرير
+      </button>
+    </div>
+  </nav>
+
+  <!-- Generic Modal -->
+  <div id="modalBackdrop" class="fixed inset-0 z-40 hidden bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+    <div class="w-full max-w-md glass-card rounded-2xl p-5 space-y-4 bg-slate-900 border border-slate-700">
+      <div class="flex items-center justify-between">
+        <h3 id="modalTitle" class="text-base font-extrabold text-white"></h3>
+        <button id="closeModalBtn" type="button" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div id="modalBody" class="space-y-3"></div>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    const hasCloudStorage = !!(tg && tg.CloudStorage && (tg.initData || (tg.isVersionAtLeast && tg.isVersionAtLeast("6.9"))));
+
+    // --- Chunked Storage Adapter (Telegram CloudStorage + localStorage fallback) ---
+    function storageSetItem(key, value) {
+      return new Promise((resolve) => {
+        try { localStorage.setItem(key, value); } catch (e) {}
+        if (hasCloudStorage) {
+          tg.CloudStorage.setItem(key, value, () => resolve());
+        } else {
+          resolve();
+        }
+      });
+    }
+
+    function storageGetItem(key) {
+      return new Promise((resolve) => {
+        if (hasCloudStorage) {
+          tg.CloudStorage.getItem(key, (err, val) => resolve(err ? null : val));
+        } else {
+          try { resolve(localStorage.getItem(key)); } catch (e) { resolve(null); }
+        }
+      });
+    }
+
+    function storageRemoveItem(key) {
+      return new Promise((resolve) => {
+        if (hasCloudStorage) {
+          tg.CloudStorage.removeItem(key, () => resolve());
+        } else {
+          try { localStorage.removeItem(key); } catch (e) {}
+          resolve();
+        }
+      });
+    }
+
+    async function saveChunked(prefix, obj) {
+      const json = JSON.stringify(obj);
+      const chunkSize = 3500;
+      const count = Math.max(1, Math.ceil(json.length / chunkSize));
+      const oldCountStr = await storageGetItem(prefix + "_count");
+      const oldCount = parseInt(oldCountStr || "0", 10);
+
+      for (let i = 0; i < count; i++) {
+        await storageSetItem(`${prefix}_${i}`, json.slice(i * chunkSize, (i + 1) * chunkSize));
+      }
+      await storageSetItem(prefix + "_count", String(count));
+      for (let i = count; i < oldCount; i++) {
+        await storageRemoveItem(`${prefix}_${i}`);
+      }
+    }
+
+    async function loadChunked(prefix, fallback) {
+      const countStr = await storageGetItem(prefix + "_count");
+      const count = parseInt(countStr || "0", 10);
+      if (!count) return fallback;
+      let full = "";
+      for (let i = 0; i < count; i++) {
+        const part = await storageGetItem(`${prefix}_${i}`);
+        if (part) full += part;
+      }
+      try {
+        return JSON.parse(full);
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    // --- App State ---
+    let state = {
+      settings: { rent: 0, currency: "ل.س" },
+      inventory: [],
+      sales: [],
+      expenses: []
+    };
+
+    const todayStr = () => new Date().toISOString().slice(0, 10);
+    const monthStr = () => new Date().toISOString().slice(0, 7);
+
+    function fmt(n) {
+      const isUsd = state.settings.currency === "$";
+      const num = Number(n || 0).toLocaleString("en-US", {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: isUsd ? 2 : 0
+      });
+      return state.settings.currency ? `${num} ${state.settings.currency}` : num;
+    }
+
+    function showToast(msg, isError = false) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.className = `fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-white text-sm font-semibold shadow-xl ${isError ? "bg-rose-600" : "bg-emerald-600"}`;
+      t.classList.remove("hidden");
+      setTimeout(() => t.classList.add("hidden"), 2500);
+    }
+
+    async function persistAll() {
+      await storageSetItem("acc_settings", JSON.stringify(state.settings));
+      await saveChunked("acc_inv", state.inventory);
+      await saveChunked("acc_sales", state.sales);
+      await saveChunked("acc_exp", state.expenses);
+    }
+
+    async function initApp() {
+      const setRaw = await storageGetItem("acc_settings");
+      if (setRaw) {
+        try { state.settings = JSON.parse(setRaw); } catch (e) {}
+      }
+      state.inventory = await loadChunked("acc_inv", []);
+      state.sales = await loadChunked("acc_sales", []);
+      state.expenses = await loadChunked("acc_exp", []);
+
+      document.getElementById("reportMonth").value = monthStr();
+      renderAll();
+    }
+
+    function renderAll() {
+      renderSalesTab();
+      renderInventoryTab();
+      renderExpensesTab();
+      renderReportTab();
+    }
+
+    // --- Modal Helpers ---
+    function openModal(title, htmlContent) {
+      document.getElementById("modalTitle").textContent = title;
+      document.getElementById("modalBody").innerHTML = htmlContent;
+      const backdrop = document.getElementById("modalBackdrop");
+      backdrop.classList.remove("hidden");
+      const card = backdrop.firstElementChild;
+      card.classList.remove("modal-pop");
+      void card.offsetWidth;
+      card.classList.add("modal-pop");
+    }
+    function closeModal() {
+      document.getElementById("modalBackdrop").classList.add("hidden");
+    }
+    document.getElementById("closeModalBtn").addEventListener("click", closeModal);
+
+    // --- Navigation ---
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll(".nav-btn").forEach((b) => {
+          b.classList.remove("tab-active");
+          b.classList.add("text-slate-400");
+        });
+        btn.classList.add("tab-active");
+        btn.classList.remove("text-slate-400");
+
+        ["sales", "inventory", "expenses", "report"].forEach((t) => {
+          const el = document.getElementById(`tab-${t}`);
+          const isTarget = t === target;
+          el.classList.toggle("hidden", !isTarget);
+          if (isTarget) {
+            el.classList.remove("tab-enter");
+            void el.offsetWidth;
+            el.classList.add("tab-enter");
+          }
+        });
+        renderAll();
+      });
+    });
+
+    // --- TAB 1: SALES ---
+    function renderSalesTab() {
+      const q = document.getElementById("salesSearch").value.trim().toLowerCase();
+      const grid = document.getElementById("salesItemGrid");
+      const items = state.inventory.filter((i) => i.name.toLowerCase().includes(q));
+
+      if (!state.inventory.length) {
+        grid.innerHTML = `<div class="text-center py-6 text-slate-400 text-sm">لا توجد بضاعة بعد. أضف أصنافك من تبويب <b>البضاعة</b>.</div>`;
+      } else if (!items.length) {
+        grid.innerHTML = `<div class="text-center py-4 text-slate-400 text-sm">لا توجد نتائج مطابقة.</div>`;
+      } else {
+        grid.innerHTML = items.map((item) => {
+          const sub = item.type === "piece"
+            ? `المتبقي: ${item.qty} | المبيع: ${fmt(item.price)}`
+            : `فلش (ربح ${item.margin}%)`;
+          return `
+            <button type="button" data-sell-id="${item.id}" class="sell-item-btn w-full text-right rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/70 px-3.5 py-3 flex items-center justify-between transition">
+              <div>
+                <div class="font-bold text-white text-sm">${item.name}</div>
+                <div class="text-xs text-slate-400 mt-0.5">${sub}</div>
+              </div>
+              <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300">بيع</span>
+            </button>
+          `;
+        }).join("");
+
+        grid.querySelectorAll(".sell-item-btn").forEach((b) => {
+          b.addEventListener("click", () => openSellModal(b.dataset.sellId));
+        });
+      }
+
+      const today = todayStr();
+      const todaySales = state.sales.filter((s) => s.date === today);
+      const todayTotal = todaySales.reduce((acc, s) => acc + s.totalSale, 0);
+      const todayProfit = todaySales.reduce((acc, s) => acc + s.profit, 0);
+      document.getElementById("todaySalesBadge").textContent = `اليوم: ${fmt(todayTotal)}`;
+      document.getElementById("quickTodayProfit").textContent = fmt(todayProfit);
+      document.getElementById("quickInvCount").textContent = String(state.inventory.length);
+
+      const m = monthStr();
+      const mGross = state.sales.filter((x) => x.date.startsWith(m)).reduce((a, x) => a + x.profit, 0);
+      const mExp = state.expenses.filter((x) => x.date.startsWith(m)).reduce((a, x) => a + x.amount, 0);
+      const mOp = mGross - mExp;
+      const rent = Number(state.settings.rent || 0);
+      const qRentBox = document.getElementById("quickRentBox");
+      if (rent > 0) {
+        const pct = Math.max(0, Math.min(100, (mOp / rent) * 100));
+        const rem = Math.max(0, rent - mOp);
+        qRentBox.innerHTML = `
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-slate-200">🏠 تغطية إيجار الشهر (${fmt(rent)})</span>
+            <span class="font-extrabold text-sky-400">${pct.toFixed(1)}%</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+            <div class="h-full bg-gradient-to-l from-emerald-400 to-sky-500 transition-all" style="width:${pct}%"></div>
+          </div>
+          <div class="text-[11px] text-slate-400">${mOp >= rent ? "✅ تم تغطية الإيجار بالكامل" : `المتبقي لتغطية الإيجار: ${fmt(rem)}`}</div>
+        `;
+      } else {
+        qRentBox.innerHTML = `
+          <div class="flex items-center justify-between text-xs text-slate-300">
+            <span>🏠 الإيجار الشهري غير محدد بعد</span>
+            <button id="inlineSetRentBtn" type="button" class="text-sky-400 font-bold underline">تحديد الآن</button>
+          </div>
+        `;
+        document.getElementById("inlineSetRentBtn").addEventListener("click", openSettingsModal);
+      }
+
+      const list = document.getElementById("todaySalesList");
+      if (!todaySales.length) {
+        list.innerHTML = `<div class="text-xs text-slate-400 text-center py-2">لم تسجل مبيعات اليوم بعد.</div>`;
+      } else {
+        list.innerHTML = [...todaySales].reverse().map((s) => `
+          <div class="rounded-xl bg-slate-900/70 border border-slate-800 px-3 py-2.5 flex items-center justify-between">
+            <div>
+              <div class="text-sm font-bold text-white">${s.name} <span class="text-xs text-slate-400">(${s.qtyLabel})</span></div>
+              <div class="text-xs text-emerald-400">مبيع: ${fmt(s.totalSale)} | ربح: ${fmt(s.profit)}</div>
+            </div>
+            <button type="button" data-del-sale="${s.id}" class="del-sale-btn text-xs text-rose-400 hover:text-rose-300 px-2 py-1 rounded-lg bg-rose-500/10">حذف</button>
+          </div>
+        `).join("");
+
+        list.querySelectorAll(".del-sale-btn").forEach((b) => {
+          b.addEventListener("click", () => deleteSale(b.dataset.delSale));
+        });
+      }
+    }
+
+    document.getElementById("salesSearch").addEventListener("input", renderSalesTab);
+
+    function openSellModal(itemId) {
+      const item = state.inventory.find((i) => i.id === itemId);
+      if (!item) return;
+
+      if (item.type === "piece") {
+        openModal(`بيع: ${item.name}`, `
+          <div class="text-xs text-slate-400">المتوفر بالمخزون: <b>${item.qty}</b> | سعر القطعة: <b>${fmt(item.price)}</b></div>
+          <div class="grid grid-cols-4 gap-2">
+            ${[1, 2, 3, 5].map((q) => `<button type="button" data-q="${q}" class="quick-q py-2 rounded-xl bg-slate-800 hover:bg-sky-500 hover:text-slate-950 font-bold text-sm border border-slate-700">${q}</button>`).join("")}
+          </div>
+          <div>
+            <label class="text-xs text-slate-300">أو أدخل الكمية يدوياً:</label>
+            <input id="sellQtyInput" type="number" min="1" value="1" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm" />
+          </div>
+          <button id="confirmSellBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm">تأكيد البيع</button>
+        `);
+
+        document.querySelectorAll(".quick-q").forEach((b) => {
+          b.addEventListener("click", () => {
+            document.getElementById("sellQtyInput").value = b.dataset.q;
+          });
+        });
+
+        document.getElementById("confirmSellBtn").addEventListener("click", async () => {
+          const qty = parseInt(document.getElementById("sellQtyInput").value || "0", 10);
+          if (qty <= 0) return showToast("أدخل كمية صحيحة", true);
+          item.qty -= qty;
+          const totalSale = item.price * qty;
+          const totalCost = item.cost * qty;
+          state.sales.push({
+            id: String(Date.now()),
+            date: todayStr(),
+            itemId: item.id,
+            type: "piece",
+            qty,
+            name: item.name,
+            qtyLabel: `${qty} قطعة`,
+            totalSale,
+            totalCost,
+            profit: totalSale - totalCost
+          });
+          await persistAll();
+          closeModal();
+          renderAll();
+          showToast(`تم تسجيل بيع ${qty} ${item.name}`);
+        });
+      } else {
+        openModal(`بيع فلش: ${item.name}`, `
+          <div class="text-xs text-slate-400">نسبة الربح المحددة: <b>${item.margin}%</b></div>
+          <div>
+            <label class="text-xs text-slate-300">المبلغ المباع:</label>
+            <input id="sellAmountInput" type="number" step="any" min="0.01" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm" />
+          </div>
+          <button id="confirmLooseBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm">تأكيد البيع</button>
+        `);
+        document.getElementById("confirmLooseBtn").addEventListener("click", async () => {
+          const amount = parseFloat(document.getElementById("sellAmountInput").value || "0");
+          if (amount <= 0) return showToast("أدخل مبلغاً صحيحاً", true);
+          const profit = amount * (item.margin / 100);
+          state.sales.push({
+            id: String(Date.now()),
+            date: todayStr(),
+            itemId: item.id,
+            type: "loose",
+            qty: 0,
+            name: `${item.name} (فلش)`,
+            qtyLabel: fmt(amount),
+            totalSale: amount,
+            totalCost: amount - profit,
+            profit
+          });
+          await persistAll();
+          closeModal();
+          renderAll();
+          showToast(`تم تسجيل بيعة فلش بمبلغ ${fmt(amount)}`);
+        });
+      }
+    }
+
+    async function deleteSale(saleId) {
+      const idx = state.sales.findIndex((s) => s.id === saleId);
+      if (idx === -1) return;
+      const sale = state.sales[idx];
+      if (sale.type === "piece") {
+        const item = state.inventory.find((i) => i.id === sale.itemId);
+        if (item) item.qty += sale.qty;
+      }
+      state.sales.splice(idx, 1);
+      await persistAll();
+      renderAll();
+      showToast("تم حذف البيعة وإرجاع الكمية للمخزون");
+    }
+
+    // --- TAB 2: INVENTORY ---
+    function renderInventoryTab() {
+      const q = document.getElementById("invSearch").value.trim().toLowerCase();
+      const list = document.getElementById("inventoryList");
+      const items = state.inventory.filter((i) => i.name.toLowerCase().includes(q));
+
+      if (!items.length) {
+        list.innerHTML = `<div class="glass-card rounded-2xl p-6 text-center text-slate-400 text-sm">لا توجد أصناف مسجلة بعد.</div>`;
+        return;
+      }
+
+      list.innerHTML = items.map((item) => {
+        const details = item.type === "piece"
+          ? `الكمية: <b class="text-white">${item.qty}</b> | جملة: ${fmt(item.cost)} | مبيع: ${fmt(item.price)}`
+          : `صنف فلش | نسبة الربح: <b class="text-emerald-400">${item.margin}%</b>`;
+        return `
+          <div class="glass-card rounded-2xl p-3.5 flex items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-white text-sm">${item.name}</div>
+              <div class="text-xs text-slate-400 mt-1">${details}</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" data-edit-id="${item.id}" class="edit-inv-btn text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700">تعديل</button>
+              <button type="button" data-del-id="${item.id}" class="del-inv-btn text-xs px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400">حذف</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      list.querySelectorAll(".edit-inv-btn").forEach((b) => {
+        b.addEventListener("click", () => openItemFormModal(b.dataset.editId));
+      });
+      list.querySelectorAll(".del-inv-btn").forEach((b) => {
+        b.addEventListener("click", () => confirmDeleteItem(b.dataset.delId));
+      });
+    }
+
+    document.getElementById("invSearch").addEventListener("input", renderInventoryTab);
+    document.getElementById("openAddItemBtn").addEventListener("click", () => openItemFormModal(null));
+
+    function openItemFormModal(editId) {
+      const item = editId ? state.inventory.find((i) => i.id === editId) : null;
+      const type = item ? item.type : "piece";
+
+      openModal(item ? `تعديل: ${item.name}` : "إضافة صنف جديد", `
+        <div class="space-y-3">
+          <div>
+            <label class="text-xs text-slate-300">اسم الصنف</label>
+            <input id="fName" type="text" value="${item ? item.name : ""}" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm" />
+          </div>
+          <div>
+            <label class="text-xs text-slate-300">النوع</label>
+            <select id="fType" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm">
+              <option value="piece" ${type === "piece" ? "selected" : ""}>صنف بالقطعة</option>
+              <option value="loose" ${type === "loose" ? "selected" : ""}>صنف فلش (بالمبلغ)</option>
+            </select>
+          </div>
+          <div id="pieceFields" class="${type === "piece" ? "" : "hidden"} space-y-2">
+            <div>
+              <label class="text-xs text-slate-300">الكمية المتوفرة</label>
+              <input id="fQty" type="number" value="${item ? item.qty : 0}" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-xs text-slate-300">سعر الجملة</label>
+                <input id="fCost" type="number" step="any" value="${item ? item.cost : ""}" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm" />
+              </div>
+              <div>
+                <label class="text-xs text-slate-300">سعر المبيع</label>
+                <input id="fPrice" type="number" step="any" value="${item ? item.price : ""}" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm" />
+              </div>
+            </div>
+          </div>
+          <div id="looseFields" class="${type === "loose" ? "" : "hidden"}">
+            <label class="text-xs text-slate-300">نسبة الربح التقريبية (%)</label>
+            <input id="fMargin" type="number" value="${item ? item.margin : 20}" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm" />
+          </div>
+          <button id="saveItemBtn" type="button" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm">حفظ</button>
+        </div>
+      `);
+
+      document.getElementById("fType").addEventListener("change", (e) => {
+        const isPiece = e.target.value === "piece";
+        document.getElementById("pieceFields").classList.toggle("hidden", !isPiece);
+        document.getElementById("looseFields").classList.toggle("hidden", isPiece);
+      });
+
+      document.getElementById("saveItemBtn").addEventListener("click", async () => {
+        const name = document.getElementById("fName").value.trim();
+        const t = document.getElementById("fType").value;
+        if (!name) return showToast("أدخل اسم الصنف", true);
+
+        const payload = {
+          id: item ? item.id : String(Date.now()),
+          name,
+          type: t,
+          qty: t === "piece" ? parseInt(document.getElementById("fQty").value || "0", 10) : 0,
+          cost: t === "piece" ? parseFloat(document.getElementById("fCost").value || "0") : 0,
+          price: t === "piece" ? parseFloat(document.getElementById("fPrice").value || "0") : 0,
+          margin: t === "loose" ? parseFloat(document.getElementById("fMargin").value || "0") : 0
+        };
+
+        if (item) {
+          const idx = state.inventory.findIndex((i) => i.id === item.id);
+          state.inventory[idx] = payload;
+        } else {
+          state.inventory.push(payload);
+        }
+        await persistAll();
+        closeModal();
+        renderAll();
+        showToast("تم حفظ الصنف");
+      });
+    }
+
+    function confirmDeleteItem(itemId) {
+      const item = state.inventory.find((i) => i.id === itemId);
+      if (!item) return;
+      openModal("تأكيد الحذف", `
+        <p class="text-sm text-slate-300">هل أنت متأكد من حذف الصنف <b>${item.name}</b>؟</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="cancelDelBtn" type="button" class="py-2 rounded-xl bg-slate-800 text-slate-200 text-sm font-bold">إلغاء</button>
+          <button id="doDelBtn" type="button" class="py-2 rounded-xl bg-rose-600 text-white text-sm font-bold">نعم، احذف</button>
+        </div>
+      `);
+      document.getElementById("cancelDelBtn").addEventListener("click", closeModal);
+      document.getElementById("doDelBtn").addEventListener("click", async () => {
+        state.inventory = state.inventory.filter((i) => i.id !== itemId);
+        await persistAll();
+        closeModal();
+        renderAll();
+        showToast("تم حذف الصنف");
+      });
+    }
+
+    // --- TAB 3: EXPENSES & WASTE ---
+    document.getElementById("btnExpCash").addEventListener("click", () => {
+      openModal("تسجيل فاتورة / مصروف", `
+        <div>
+          <label class="text-xs text-slate-300">البيان</label>
+          <input id="eTitle" type="text" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-300">المبلغ</label>
+          <input id="eAmount" type="number" step="any" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm" />
+        </div>
+        <button id="saveCashExpBtn" type="button" class="w-full py-2.5 rounded-xl bg-sky-500 text-slate-950 font-extrabold text-sm">حفظ المصروف</button>
+      `);
+      document.getElementById("saveCashExpBtn").addEventListener("click", async () => {
+        const title = document.getElementById("eTitle").value.trim();
+        const amount = parseFloat(document.getElementById("eAmount").value || "0");
+        if (!title || amount <= 0) return showToast("أكمل البيانات بشكل صحيح", true);
+        state.expenses.push({
+          id: String(Date.now()),
+          date: todayStr(),
+          category: "فاتورة/مصروف",
+          title,
+          amount,
+          itemId: null,
+          qty: 0
+        });
+        await persistAll();
+        closeModal();
+        renderAll();
+        showToast("تم تسجيل المصروف");
+      });
+    });
+
+    function openStockExpenseModal(category) {
+      const pieceItems = state.inventory.filter((i) => i.type === "piece");
+      if (!pieceItems.length) return showToast("لا توجد أصناف بالقطعة في المخزون", true);
+      openModal(category, `
+        <div>
+          <label class="text-xs text-slate-300">اختر الصنف</label>
+          <select id="wItem" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm">
+            ${pieceItems.map((i) => `<option value="${i.id}">${i.name} (المتبقي: ${i.qty} | الجملة: ${fmt(i.cost)})</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label class="text-xs text-slate-300">الكمية</label>
+          <input id="wQty" type="number" min="1" value="1" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm" />
+        </div>
+        <button id="saveWasteBtn" type="button" class="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-sm">تأكيد الخصم بالتكلفة</button>
+      `);
+      document.getElementById("saveWasteBtn").addEventListener("click", async () => {
+        const itemId = document.getElementById("wItem").value;
+        const qty = parseInt(document.getElementById("wQty").value || "0", 10);
+        const item = state.inventory.find((i) => i.id === itemId);
+        if (!item || qty <= 0) return showToast("بيانات غير صالحة", true);
+        item.qty -= qty;
+        state.expenses.push({
+          id: String(Date.now()),
+          date: todayStr(),
+          category,
+          title: `${qty} ${item.name}`,
+          amount: item.cost * qty,
+          itemId: item.id,
+          qty
+        });
+        await persistAll();
+        closeModal();
+        renderAll();
+        showToast(`تم تسجيل ${category}`);
+      });
+    }
+
+    document.getElementById("btnExpHome").addEventListener("click", () => openStockExpenseModal("سحب للبيت"));
+    document.getElementById("btnExpWaste").addEventListener("click", () => openStockExpenseModal("هدر"));
+
+    function renderExpensesTab() {
+      const m = monthStr();
+      const list = document.getElementById("expensesList");
+      const exps = state.expenses.filter((e) => e.date.startsWith(m));
+      if (!exps.length) {
+        list.innerHTML = `<div class="text-xs text-slate-400 text-center py-3">لا توجد مصاريف مسجلة هذا الشهر.</div>`;
+        return;
+      }
+      list.innerHTML = [...exps].reverse().map((e) => `
+        <div class="rounded-xl bg-slate-900/70 border border-slate-800 px-3 py-2.5 flex items-center justify-between">
+          <div>
+            <div class="text-sm font-bold text-white">${e.title} <span class="text-[11px] text-amber-300">(${e.category})</span></div>
+            <div class="text-xs text-rose-400">${e.date} • ${fmt(e.amount)}</div>
+          </div>
+          <button type="button" data-del-exp="${e.id}" class="del-exp-btn text-xs text-rose-400 px-2 py-1 rounded-lg bg-rose-500/10">حذف</button>
+        </div>
+      `).join("");
+
+      list.querySelectorAll(".del-exp-btn").forEach((b) => {
+        b.addEventListener("click", () => deleteExpense(b.dataset.delExp));
+      });
+    }
+
+    async function deleteExpense(expId) {
+      const idx = state.expenses.findIndex((e) => e.id === expId);
+      if (idx === -1) return;
+      const exp = state.expenses[idx];
+      if (exp.itemId) {
+        const item = state.inventory.find((i) => i.id === exp.itemId);
+        if (item) item.qty += exp.qty;
+      }
+      state.expenses.splice(idx, 1);
+      await persistAll();
+      renderAll();
+      showToast("تم حذف المصروف");
+    }
+
+    // --- TAB 4: REPORT ---
+    function renderReportTab() {
+      const m = document.getElementById("reportMonth").value || monthStr();
+      const sales = state.sales.filter((s) => s.date.startsWith(m));
+      const exps = state.expenses.filter((e) => e.date.startsWith(m));
+
+      const totalSales = sales.reduce((a, s) => a + s.totalSale, 0);
+      const grossProfit = sales.reduce((a, s) => a + s.profit, 0);
+      const totalExp = exps.reduce((a, e) => a + e.amount, 0);
+      const opProfit = grossProfit - totalExp;
+      const rent = Number(state.settings.rent || 0);
+      const netProfit = opProfit - rent;
+
+      document.getElementById("repSales").textContent = fmt(totalSales);
+      document.getElementById("repGross").textContent = fmt(grossProfit);
+      document.getElementById("repExp").textContent = fmt(totalExp);
+      document.getElementById("repOp").textContent = fmt(opProfit);
+      document.getElementById("repNet").textContent = fmt(netProfit);
+
+      const rentCard = document.getElementById("rentCard");
+      if (rent > 0) {
+        const pct = Math.max(0, Math.min(100, (opProfit / rent) * 100));
+        const rem = Math.max(0, rent - opProfit);
+        const statusText = opProfit >= rent
+          ? `<span class="text-emerald-400 font-bold">✅ غطّيت الإيجار بالكامل!</span>`
+          : `<span class="text-amber-300 font-bold">⏳ متبقي لتغطية الإيجار: ${fmt(rem)}</span>`;
+        rentCard.innerHTML = `
+          <div class="flex items-center justify-between text-sm">
+            <span class="font-bold text-white">🏠 تغطية الإيجار (${fmt(rent)})</span>
+            <span class="font-extrabold text-sky-400">${pct.toFixed(1)}%</span>
+          </div>
+          <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden">
+            <div class="h-full bg-gradient-to-l from-emerald-400 to-sky-500 transition-all" style="width:${pct}%"></div>
+          </div>
+          <div class="text-xs">${statusText}</div>
+        `;
+      } else {
+        rentCard.innerHTML = `
+          <div class="flex items-center justify-between text-xs text-slate-300">
+            <span>🏠 الإيجار الشهري غير محدد (0)</span>
+            <button id="quickSetRentBtn" type="button" class="text-sky-400 font-bold underline">تحديد الإيجار</button>
+          </div>
+        `;
+        document.getElementById("quickSetRentBtn").addEventListener("click", openSettingsModal);
+      }
+    }
+
+    document.getElementById("reportMonth").addEventListener("change", renderReportTab);
+
+    // --- SETTINGS & BACKUP ---
+    function openSettingsModal() {
+      openModal("الإعدادات والنسخ الاحتياطي", `
+        <div>
+          <label class="text-xs text-slate-300">الإيجار الشهري للمحل</label>
+          <input id="sRent" type="number" step="any" value="${state.settings.rent}" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-300">العملة</label>
+          <select id="sCurrency" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm">
+            <option value="ل.س" ${state.settings.currency === "ل.س" ? "selected" : ""}>ل.س</option>
+            <option value="$" ${state.settings.currency === "$" ? "selected" : ""}>$</option>
+          </select>
+        </div>
+        <button id="saveSettingsBtn" type="button" class="w-full py-2.5 rounded-xl bg-sky-500 text-slate-950 font-extrabold text-sm">حفظ الإعدادات</button>
+        <div class="pt-2 border-t border-slate-800 grid grid-cols-2 gap-2">
+          <button id="exportJsonBtn" type="button" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700">⬇️ تصدير نسخة</button>
+          <label class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700 text-center cursor-pointer">
+            ⬆️ استيراد نسخة
+            <input id="importJsonInput" type="file" accept=".json" class="hidden" />
+          </label>
+        </div>
+      `);
+
+      document.getElementById("saveSettingsBtn").addEventListener("click", async () => {
+        state.settings.rent = parseFloat(document.getElementById("sRent").value || "0");
+        state.settings.currency = document.getElementById("sCurrency").value.trim();
+        await persistAll();
+        closeModal();
+        renderAll();
+        showToast("تم حفظ الإعدادات");
+      });
+
+      document.getElementById("exportJsonBtn").addEventListener("click", () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `accounting-backup-${todayStr()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById("importJsonInput").addEventListener("change", (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async () => {
+          try {
+            const parsed = JSON.parse(reader.result);
+            if (parsed.inventory && parsed.sales && parsed.expenses) {
+              state = parsed;
+              await persistAll();
+              closeModal();
+              renderAll();
+              showToast("تم استيراد النسخة الاحتياطية");
+            }
+          } catch (err) {
+            showToast("ملف غير صالح", true);
+          }
+        };
+        reader.readAsText(file);
+      });
+    }
+
+    document.getElementById("openSettingsBtn").addEventListener("click", openSettingsModal);
+    document.getElementById("quickAddInvBtn").addEventListener("click", () => openItemFormModal(null));
+    document.getElementById("quickSettingsBtn").addEventListener("click", openSettingsModal);
+
+    // Global tactile ripple + Telegram haptic on every button tap
+    document.addEventListener("pointerdown", (e) => {
+      const target = e.target.closest("button, .tap-target");
+      if (!target) return;
+      const rect = target.getBoundingClientRect();
+      const size = Math.max(rect.width, rect.height);
+      const wave = document.createElement("span");
+      wave.className = "ripple-wave";
+      wave.style.width = `${size}px`;
+      wave.style.height = `${size}px`;
+      wave.style.left = `${e.clientX - rect.left - size / 2}px`;
+      wave.style.top = `${e.clientY - rect.top - size / 2}px`;
+      target.appendChild(wave);
+      setTimeout(() => wave.remove(), 500);
+      try {
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred("light");
+      } catch (err) {}
+    });
+
+    initApp();
+  </script>
+</body>
+</html>
+```
