@@ -1,4 +1,4 @@
-```html
+
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -9,21 +9,125 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <style>
+    :root {
+      --accent: #38bdf8;
+      --accent-solid: #0ea5e9;
+      --accent-soft: rgba(56, 189, 248, 0.16);
+      --accent-border: rgba(56, 189, 248, 0.35);
+      --accent-btn-text: #020617;
+    }
     body {
       font-family: 'Cairo', sans-serif;
       background-color: #0f172a;
       color: #f8fafc;
       -webkit-tap-highlight-color: transparent;
+      transition: background-color 220ms ease, color 220ms ease;
     }
     .glass-card {
       background: rgba(30, 41, 59, 0.85);
       border: 1px solid rgba(148, 163, 184, 0.14);
     }
     .tab-active {
-      color: #38bdf8;
+      color: var(--accent);
     }
     .tab-active svg {
-      stroke: #38bdf8;
+      stroke: var(--accent);
+    }
+    body[data-theme="gold"] {
+      --accent: #fbbf24;
+      --accent-solid: #f59e0b;
+      --accent-soft: rgba(251, 191, 36, 0.16);
+      --accent-border: rgba(251, 191, 36, 0.35);
+      --accent-btn-text: #020617;
+      background-color: #14110c;
+    }
+    body[data-theme="gold"] .glass-card {
+      background: rgba(34, 28, 20, 0.9);
+      border-color: rgba(251, 191, 36, 0.16);
+    }
+    body[data-theme="gold"] header, body[data-theme="gold"] nav {
+      background-color: rgba(20, 17, 12, 0.95) !important;
+      border-color: rgba(251, 191, 36, 0.15) !important;
+    }
+    body[data-theme="emerald"] {
+      --accent: #34d399;
+      --accent-solid: #10b981;
+      --accent-soft: rgba(52, 211, 153, 0.16);
+      --accent-border: rgba(52, 211, 153, 0.35);
+      --accent-btn-text: #020617;
+      background-color: #061612;
+    }
+    body[data-theme="emerald"] .glass-card {
+      background: rgba(12, 36, 30, 0.9);
+      border-color: rgba(52, 211, 153, 0.16);
+    }
+    body[data-theme="emerald"] header, body[data-theme="emerald"] nav {
+      background-color: rgba(6, 22, 18, 0.95) !important;
+      border-color: rgba(52, 211, 153, 0.15) !important;
+    }
+    body[data-theme="light"] {
+      --accent: #0284c7;
+      --accent-solid: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.12);
+      --accent-border: rgba(2, 132, 199, 0.32);
+      --accent-btn-text: #ffffff;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    body[data-theme="light"] .glass-card {
+      background: #ffffff;
+      border-color: #cbd5e1;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    }
+    body[data-theme="light"] header, body[data-theme="light"] nav {
+      background-color: rgba(255, 255, 255, 0.96) !important;
+      border-color: #e2e8f0 !important;
+    }
+    body[data-theme="light"] #modalBackdrop > div {
+      background-color: #ffffff !important;
+      border-color: #cbd5e1 !important;
+    }
+    body[data-theme="light"] .text-white {
+      color: #0f172a !important;
+    }
+    body[data-theme="light"] .bg-rose-600.text-white,
+    body[data-theme="light"] .bg-emerald-600.text-white {
+      color: #ffffff !important;
+    }
+    body[data-theme="light"] .text-slate-200,
+    body[data-theme="light"] .text-slate-300 {
+      color: #334155 !important;
+    }
+    body[data-theme="light"] .text-slate-400 {
+      color: #64748b !important;
+    }
+    body[data-theme="light"] input,
+    body[data-theme="light"] select,
+    body[data-theme="light"] .bg-slate-800,
+    body[data-theme="light"] .bg-slate-900,
+    body[data-theme="light"] .bg-slate-900\/70,
+    body[data-theme="light"] .bg-slate-900\/90 {
+      background-color: #f8fafc !important;
+      border-color: #cbd5e1 !important;
+      color: #0f172a !important;
+    }
+    /* Dynamic theme button & accent overrides */
+    .bg-sky-500 {
+      background-color: var(--accent-solid) !important;
+      color: var(--accent-btn-text) !important;
+    }
+    .bg-sky-500\/15 {
+      background-color: var(--accent-soft) !important;
+      border-color: var(--accent-border) !important;
+    }
+    .border-sky-500\/30 {
+      border-color: var(--accent-border) !important;
+    }
+    .text-sky-300, .text-sky-400 {
+      color: var(--accent) !important;
+    }
+    .from-emerald-400.to-sky-500 {
+      background: linear-gradient(to left, var(--accent), var(--accent-solid)) !important;
     }
     button, .tap-target {
       position: relative;
@@ -307,7 +411,7 @@
 
     // --- App State ---
     let state = {
-      settings: { rent: 0, currency: "ل.س" },
+      settings: { rent: 0, currency: "ل.س", theme: "dark" },
       inventory: [],
       sales: [],
       expenses: []
@@ -349,6 +453,7 @@
       state.sales = await loadChunked("acc_sales", []);
       state.expenses = await loadChunked("acc_exp", []);
 
+      applyTheme(state.settings.theme || "dark");
       document.getElementById("reportMonth").value = monthStr();
       renderAll();
     }
@@ -880,8 +985,22 @@
     document.getElementById("reportMonth").addEventListener("change", renderReportTab);
 
     // --- SETTINGS & BACKUP ---
+    function applyTheme(theme) {
+      document.body.setAttribute("data-theme", theme || "dark");
+    }
+
     function openSettingsModal() {
+      const curTheme = state.settings.theme || "dark";
       openModal("الإعدادات والنسخ الاحتياطي", `
+        <div>
+          <label class="text-xs text-slate-300">ثيم التطبيق</label>
+          <div class="mt-1.5 grid grid-cols-2 gap-2">
+            <button type="button" data-theme-pick="dark" class="theme-pick py-2 px-3 rounded-xl text-xs font-bold border ${curTheme === "dark" ? "border-sky-400 bg-sky-500/20 text-sky-300" : "border-slate-700 bg-slate-800 text-slate-300"}">🌙 ليلي أزرق</button>
+            <button type="button" data-theme-pick="gold" class="theme-pick py-2 px-3 rounded-xl text-xs font-bold border ${curTheme === "gold" ? "border-amber-400 bg-amber-500/20 text-amber-300" : "border-slate-700 bg-slate-800 text-slate-300"}">✨ ليلي ذهبي</button>
+            <button type="button" data-theme-pick="emerald" class="theme-pick py-2 px-3 rounded-xl text-xs font-bold border ${curTheme === "emerald" ? "border-emerald-400 bg-emerald-500/20 text-emerald-300" : "border-slate-700 bg-slate-800 text-slate-300"}">💚 ليلي زمردي</button>
+            <button type="button" data-theme-pick="light" class="theme-pick py-2 px-3 rounded-xl text-xs font-bold border ${curTheme === "light" ? "border-sky-500 bg-sky-500/20 text-sky-400" : "border-slate-700 bg-slate-800 text-slate-300"}">☀️ نهاري فاتح</button>
+          </div>
+        </div>
         <div>
           <label class="text-xs text-slate-300">الإيجار الشهري للمحل</label>
           <input id="sRent" type="number" step="any" value="${state.settings.rent ? state.settings.rent : ""}" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm" />
@@ -902,6 +1021,16 @@
           </label>
         </div>
       `);
+
+      document.querySelectorAll(".theme-pick").forEach((b) => {
+        b.addEventListener("click", async () => {
+          state.settings.theme = b.dataset.themePick;
+          applyTheme(state.settings.theme);
+          await persistAll();
+          openSettingsModal();
+          showToast("تم تغيير الثيم");
+        });
+      });
 
       document.getElementById("saveSettingsBtn").addEventListener("click", async () => {
         state.settings.rent = parseFloat(document.getElementById("sRent").value || "0");
@@ -971,4 +1100,3 @@
   </script>
 </body>
 </html>
-```
