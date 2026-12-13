@@ -884,7 +884,7 @@
       openModal("الإعدادات والنسخ الاحتياطي", `
         <div>
           <label class="text-xs text-slate-300">الإيجار الشهري للمحل</label>
-          <input id="sRent" type="number" step="any" value="${state.settings.rent}" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm" />
+          <input id="sRent" type="number" step="any" value="${state.settings.rent ? state.settings.rent : ""}" class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-white text-sm" />
         </div>
         <div>
           <label class="text-xs text-slate-300">العملة</label>
